@@ -1,0 +1,1268 @@
+const ComponentFunction = function() {
+  // @section:imports @depends:[]
+  const React = require('react');
+  const { useState, useEffect, useContext, useMemo, useCallback, useRef } = React;
+  const { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, Platform, StatusBar, ActivityIndicator, FlatList, Dimensions } = require('react-native');
+  const { MaterialIcons } = require('@expo/vector-icons');
+  const { createBottomTabNavigator } = require('@react-navigation/bottom-tabs');
+  const { createStackNavigator } = require('@react-navigation/stack');
+  const { useSafeAreaInsets } = require('react-native-safe-area-context');
+  const { useQuery, useMutation } = require('platform-hooks');
+  const { useLocation } = require('platform-hooks');
+  const { useMaps } = require('platform-hooks');
+  const { useShare } = require('platform-hooks');
+  // @end:imports
+
+  // @section:theme @depends:[]
+  const primaryColor = '#00D9FF';
+  const accentColor = '#00FF88';
+  const backgroundColor = '#0A0E1A';
+  const cardColor = '#111827';
+  const cardColorAlt = '#1A2235';
+  const textPrimary = '#E2E8F0';
+  const textSecondary = '#64748B';
+  const neonOrange = '#FF6B35';
+  const neonPurple = '#A855F7';
+  const designStyle = 'modern';
+  var TAB_MENU_HEIGHT = Platform.OS === 'web' ? 56 : 49;
+  var SCROLL_EXTRA_PADDING = 16;
+  var WEB_TAB_MENU_PADDING = 90;
+  var FAB_SPACING = 16;
+  var HEADER_HEIGHT = 60;
+  // @end:theme
+
+  // @section:navigation-setup @depends:[]
+  const Tab = createBottomTabNavigator();
+  const Stack = createStackNavigator();
+  // @end:navigation-setup
+
+  // @section:ThemeContext @depends:[theme]
+  const ThemeContext = React.createContext({
+    theme: { colors: { primary: primaryColor, accent: accentColor, background: backgroundColor, card: cardColor, cardAlt: cardColorAlt, textPrimary: textPrimary, textSecondary: textSecondary, border: '#1E3A5F', success: accentColor, error: '#EF4444', warning: neonOrange } },
+    userRole: 'commuter',
+    setUserRole: function() {},
+  });
+  const ThemeProvider = function(props) {
+    var roleState = useState('commuter');
+    var userRole = roleState[0];
+    var setUserRole = roleState[1];
+    var theme = useMemo(function() {
+      return {
+        colors: {
+          primary: primaryColor,
+          accent: accentColor,
+          background: backgroundColor,
+          card: cardColor,
+          cardAlt: cardColorAlt,
+          textPrimary: textPrimary,
+          textSecondary: textSecondary,
+          border: '#1E3A5F',
+          success: accentColor,
+          error: '#EF4444',
+          warning: neonOrange,
+          purple: neonPurple,
+        }
+      };
+    }, []);
+    var value = useMemo(function() {
+      return { theme: theme, userRole: userRole, setUserRole: setUserRole };
+    }, [theme, userRole, setUserRole]);
+    return React.createElement(ThemeContext.Provider, { testID: 'Provider-1', value: value }, props.children);
+  };
+  const useTheme = function() { return useContext(ThemeContext); };
+  // @end:ThemeContext
+
+  // @section:static-data @depends:[theme]
+  var CONGESTION_ZONES = [
+    { id: 'z1', lat: 37.7749, lng: -122.4194, name: 'Market Street', density: 'high', level: 85, aqi: 72, delay: 14, description: 'Heavy congestion near civic center', color: '#EF4444' },
+    { id: 'z2', lat: 37.7849, lng: -122.4094, name: 'Mission District', density: 'medium', level: 55, aqi: 45, delay: 6, description: 'Moderate traffic flow', color: neonOrange },
+    { id: 'z3', lat: 37.7649, lng: -122.4294, name: 'Castro Tunnel', density: 'low', level: 20, aqi: 28, delay: 2, description: 'Light traffic, clear roads', color: accentColor },
+    { id: 'z4', lat: 37.7950, lng: -122.4350, name: 'Marina Blvd', density: 'medium', level: 62, aqi: 38, delay: 7, description: 'Moderate congestion near waterfront', color: neonOrange },
+    { id: 'z5', lat: 37.7700, lng: -122.3980, name: 'SoMa Hub', density: 'high', level: 91, aqi: 88, delay: 18, description: 'Severe congestion, multiple incidents', color: '#EF4444' },
+    { id: 'z6', lat: 37.8050, lng: -122.4100, name: 'North Beach', density: 'low', level: 18, aqi: 22, delay: 1, description: 'Free-flowing traffic', color: accentColor },
+    { id: 'z7', lat: 37.7600, lng: -122.4450, name: 'Twin Peaks', density: 'medium', level: 44, aqi: 31, delay: 4, description: 'Normal commute traffic', color: neonOrange },
+    { id: 'z8', lat: 37.7880, lng: -122.4500, name: 'Haight-Ashbury', density: 'low', level: 25, aqi: 35, delay: 2, description: 'Light residential traffic', color: accentColor },
+  ];
+
+  var TRAFFIC_LIGHTS = [
+    { id: 'tl1', lat: 37.7760, lng: -122.4180, status: 'green', cycles: 45, efficiency: 92 },
+    { id: 'tl2', lat: 37.7830, lng: -122.4120, status: 'red', cycles: 38, efficiency: 78 },
+    { id: 'tl3', lat: 37.7680, lng: -122.4250, status: 'yellow', cycles: 52, efficiency: 85 },
+    { id: 'tl4', lat: 37.7920, lng: -122.4300, status: 'green', cycles: 61, efficiency: 95 },
+    { id: 'tl5', lat: 37.7710, lng: -122.4010, status: 'red', cycles: 29, efficiency: 68 },
+  ];
+
+  var ROUTE_OPTIONS = [
+    { id: 'r1', name: 'Greenest & Fastest', distance: '4.2 mi', duration: '18 min', aqi: 24, ecoScore: 95, points: 85, color: accentColor, tag: 'RECOMMENDED', description: 'Via Golden Gate Park — lowest emissions', segments: ['Mission St', 'Oak St', 'Fell St', 'Masonic Ave'] },
+    { id: 'r2', name: 'Fastest Route', distance: '3.8 mi', duration: '15 min', aqi: 62, ecoScore: 58, points: 30, color: primaryColor, tag: 'FASTEST', description: 'Via US-101 — fastest but higher AQI', segments: ['6th St', 'US-101 N', 'Van Ness Ave'] },
+    { id: 'r3', name: 'Scenic Low Traffic', distance: '5.1 mi', duration: '22 min', aqi: 18, ecoScore: 88, points: 70, color: neonPurple, tag: 'SCENIC', description: 'Via Embarcadero — clear air, light traffic', segments: ['3rd St', 'Embarcadero', 'Bay St', 'Columbus Ave'] },
+  ];
+
+  var REWARD_TIERS = [
+    { name: 'EcoStar', minPoints: 0, maxPoints: 499, icon: 'eco', color: accentColor },
+    { name: 'GreenPilot', minPoints: 500, maxPoints: 1499, icon: 'directions-bike', color: primaryColor },
+    { name: 'CityHero', minPoints: 1500, maxPoints: 2999, icon: 'star', color: neonOrange },
+    { name: 'GridMaster', minPoints: 3000, maxPoints: 999999, icon: 'workspace-premium', color: neonPurple },
+  ];
+
+  var PREDICTION_DATA = [
+    { time: 'Now', level: 68, zones: 3 },
+    { time: '+15m', level: 74, zones: 4 },
+    { time: '+30m', level: 82, zones: 5 },
+    { time: '+45m', level: 76, zones: 4 },
+    { time: '+60m', level: 61, zones: 3 },
+  ];
+
+  var OPERATOR_METRICS = [
+    { label: 'Active Vehicles', value: '12,847', change: '+3.2%', up: true },
+    { label: 'Avg Speed', value: '22.4 mph', change: '-1.8%', up: false },
+    { label: 'Incidents', value: '7', change: '-42%', up: true },
+    { label: 'Green Signal %', value: '68%', change: '+5.1%', up: true },
+    { label: 'CO₂ Saved', value: '2.3 tons', change: '+12%', up: true },
+    { label: 'AQI Avg', value: '42', change: '-8%', up: true },
+  ];
+
+  var REDEMPTION_OPTIONS = [
+    { id: 'rd1', title: 'Free Transit Day Pass', points: 500, icon: 'directions-transit', available: true },
+    { id: 'rd2', title: 'Coffee Voucher', points: 200, icon: 'local-cafe', available: true },
+    { id: 'rd3', title: 'EV Charging Credit $5', points: 350, icon: 'ev-station', available: true },
+    { id: 'rd4', title: 'Bike Share 1-Week Pass', points: 750, icon: 'pedal-bike', available: true },
+    { id: 'rd5', title: 'City Park Annual Pass', points: 1200, icon: 'park', available: false },
+  ];
+  // @end:static-data
+
+  // @section:LoginScreen @depends:[ThemeContext,styles]
+  var LoginScreen = function(props) {
+    var navigation = props.navigation;
+    var themeCtx = useTheme();
+    var theme = themeCtx.theme;
+    var setUserRole = themeCtx.setUserRole;
+    var insets = useSafeAreaInsets();
+    var [activeRole, setActiveRole] = useState('commuter');
+
+    var handleLogin = function(role) {
+      setActiveRole(role);
+      setUserRole(role);
+      setTimeout(function() {
+        navigation.replace('MainApp');
+      }, 200);
+    };
+
+    return React.createElement(View, { testID: 'View-1', style: { flex: 1, backgroundColor: theme.colors.background }, componentId: 'login-screen' },
+      React.createElement(StatusBar, { testID: 'StatusBar-1', barStyle: 'light-content', backgroundColor: theme.colors.background }),
+      React.createElement(View, { testID: 'View-2', style: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingTop: insets.top + 40 },
+        componentId: 'login-content'
+      },
+        React.createElement(View, { testID: 'View-3', style: styles.loginLogoWrap, componentId: 'login-logo' },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-1', name: 'grid-on', size: 52, color: primaryColor }),
+        ),
+        React.createElement(Text, { testID: 'Text-1', style: styles.loginTitle, componentId: 'login-title' }, 'GridFlow AI'),
+        React.createElement(Text, { testID: 'Text-2', style: styles.loginSubtitle, componentId: 'login-sub' }, 'Smart City Mobility Platform'),
+        React.createElement(View, { testID: 'View-4', style: styles.loginDivider }),
+        React.createElement(Text, { testID: 'Text-3', style: styles.loginChooseLabel, componentId: 'login-choose' }, 'SELECT YOUR ROLE'),
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-1', style: [styles.loginRoleCard, { borderColor: accentColor, backgroundColor: cardColorAlt }],
+          onPress: function() { handleLogin('commuter'); },
+          componentId: 'btn-login-commuter'
+        },
+          React.createElement(View, { testID: 'View-5', style: styles.loginRoleIcon },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-2', name: 'directions-car', size: 32, color: accentColor })
+          ),
+          React.createElement(View, { testID: 'View-6', style: { flex: 1, marginLeft: 16 } },
+            React.createElement(Text, { testID: 'Text-4', style: styles.loginRoleTitle }, 'Commuter'),
+            React.createElement(Text, { testID: 'Text-5', style: styles.loginRoleDesc }, 'AI-powered navigation, route suggestions & eco rewards')
+          ),
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-3', name: 'chevron-right', size: 24, color: textSecondary })
+        ),
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-2', style: [styles.loginRoleCard, { borderColor: primaryColor, backgroundColor: cardColorAlt }],
+          onPress: function() { handleLogin('operator'); },
+          componentId: 'btn-login-operator'
+        },
+          React.createElement(View, { testID: 'View-7', style: [styles.loginRoleIcon, { backgroundColor: primaryColor + '22' }] },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-4', name: 'dashboard', size: 32, color: primaryColor })
+          ),
+          React.createElement(View, { testID: 'View-8', style: { flex: 1, marginLeft: 16 } },
+            React.createElement(Text, { testID: 'Text-6', style: styles.loginRoleTitle }, 'City Operator'),
+            React.createElement(Text, { testID: 'Text-7', style: styles.loginRoleDesc }, 'Analytics dashboard, infrastructure & flow metrics')
+          ),
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-5', name: 'chevron-right', size: 24, color: textSecondary })
+        )
+      ),
+      React.createElement(View, { testID: 'View-9', style: { paddingBottom: insets.bottom + 24, alignItems: 'center' } },
+        React.createElement(Text, { testID: 'Text-8', style: { color: textSecondary, fontSize: 12 } }, 'Powered by GridFlow AI Engine v2.4')
+      )
+    );
+  };
+  // @end:LoginScreen
+
+  // @section:RouteModal @depends:[static-data,ThemeContext,styles]
+  var RouteModal = function(props) {
+    var visible = props.visible;
+    var onClose = props.onClose;
+    var theme = props.theme;
+    var insetsTop = props.insetsTop;
+    var insetsBottom = props.insetsBottom;
+    var onSelectRoute = props.onSelectRoute;
+    var { mutate: insertRoute } = useMutation('saved_routes', 'insert');
+    var { mutate: insertReward } = useMutation('user_rewards', 'insert');
+    var refetchRoutes = props.refetchRoutes;
+    var refetchRewards = props.refetchRewards;
+
+    var [loading, setLoading] = useState(false);
+    var [routes, setRoutes] = useState([]);
+    var [origin, setOrigin] = useState('Current Location');
+    var [destination, setDestination] = useState('');
+    var [calculated, setCalculated] = useState(false);
+
+    useEffect(function() {
+      if (!visible) {
+        setCalculated(false);
+        setRoutes([]);
+        setDestination('');
+        setLoading(false);
+      }
+    }, [visible]);
+
+    var handleCalculate = function() {
+      if (!destination.trim()) {
+        Platform.OS === 'web' ? window.alert('Please enter a destination') : Alert.alert('Missing', 'Please enter a destination');
+        return;
+      }
+      setLoading(true);
+      setTimeout(function() {
+        setRoutes(ROUTE_OPTIONS);
+        setCalculated(true);
+        setLoading(false);
+      }, 2200);
+    };
+
+    var handleSelectRoute = function(route) {
+      var now = new Date().toISOString();
+      insertRoute({
+        origin: origin,
+        destination: destination,
+        route_type: route.name,
+        distance: route.distance,
+        duration: route.duration,
+        created_at: now,
+      }).then(function() {
+        if (refetchRoutes) refetchRoutes();
+      }).catch(function() {});
+      insertReward({
+        points: route.points,
+        trip_type: route.name,
+        route_name: destination,
+        created_at: now,
+      }).then(function() {
+        if (refetchRewards) refetchRewards();
+      }).catch(function() {});
+      if (onSelectRoute) onSelectRoute(route);
+      onClose();
+    };
+
+    var renderAqiBar = function(aqi) {
+      var color = aqi <= 30 ? accentColor : aqi <= 60 ? neonOrange : '#EF4444';
+      var label = aqi <= 30 ? 'Good' : aqi <= 60 ? 'Moderate' : 'Unhealthy';
+      return React.createElement(View, { testID: 'View-10', style: { flexDirection: 'row', alignItems: 'center', marginTop: 4 } },
+        React.createElement(View, { testID: 'View-11', style: { flex: 1, height: 4, backgroundColor: '#1E3A5F', borderRadius: 2, marginRight: 8 } },
+          React.createElement(View, { testID: 'View-12', style: { width: (aqi / 150 * 100) + '%', height: 4, backgroundColor: color, borderRadius: 2 } })
+        ),
+        React.createElement(Text, { testID: 'Text-9', style: { color: color, fontSize: 10, fontWeight: 'bold' } }, 'AQI ' + aqi + ' (' + label + ')')
+      );
+    };
+
+    return React.createElement(Modal, { testID: 'Modal-1', visible: visible,
+      animationType: 'slide',
+      transparent: true,
+      onRequestClose: onClose
+    },
+      React.createElement(View, { testID: 'View-13', style: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.7)', marginTop: insetsTop },
+        componentId: 'route-modal-overlay'
+      },
+        React.createElement(View, { testID: 'View-14', style: { backgroundColor: cardColor, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: insetsBottom + 20, maxHeight: '88%' },
+          componentId: 'route-modal-content'
+        },
+          React.createElement(View, { testID: 'View-15', style: { width: 40, height: 4, backgroundColor: '#1E3A5F', borderRadius: 2, alignSelf: 'center', marginBottom: 16 } }),
+          React.createElement(View, { testID: 'View-16', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 } },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-6', name: 'route', size: 24, color: primaryColor }),
+            React.createElement(Text, { testID: 'Text-10', style: [styles.modalTitle, { marginLeft: 8 }] }, 'AI Route Engine'),
+            React.createElement(View, { testID: 'View-17', style: { marginLeft: 8, backgroundColor: accentColor + '22', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 } },
+              React.createElement(Text, { testID: 'Text-11', style: { color: accentColor, fontSize: 10, fontWeight: 'bold' } }, 'POWERED BY AI')
+            )
+          ),
+          React.createElement(View, { testID: 'View-18', style: styles.routeInputRow },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-7', name: 'my-location', size: 18, color: accentColor }),
+            React.createElement(Text, { testID: 'Text-12', style: { color: textSecondary, fontSize: 14, marginLeft: 8, flex: 1 } }, origin)
+          ),
+          React.createElement(View, { testID: 'View-19', style: [styles.routeInputRow, { marginTop: 8 }] },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-8', name: 'location-on', size: 18, color: primaryColor }),
+            React.createElement(TextInput, { testID: 'TextInput-1', value: destination,
+              onChangeText: setDestination,
+              placeholder: 'Enter destination...',
+              placeholderTextColor: textSecondary,
+              style: styles.routeTextInput,
+              autoCapitalize: 'words',
+              componentId: 'input-destination'
+            })
+          ),
+          React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-3', style: [styles.calcBtn, loading && { opacity: 0.7 }],
+            onPress: handleCalculate,
+            disabled: loading,
+            componentId: 'btn-calculate-route'
+          },
+            loading
+              ? React.createElement(ActivityIndicator, { testID: 'ActivityIndicator-1', color: backgroundColor, size: 'small' })
+              : React.createElement(View, { testID: 'View-20', style: { flexDirection: 'row', alignItems: 'center' } },
+                  React.createElement(MaterialIcons, { testID: 'MaterialIcons-9', name: 'psychology', size: 18, color: backgroundColor }),
+                  React.createElement(Text, { testID: 'Text-13', style: styles.calcBtnText }, 'Calculate Greenest & Fastest Route')
+                )
+          ),
+          calculated
+            ? React.createElement(ScrollView, { testID: 'ScrollView-1', style: { marginTop: 16 }, showsVerticalScrollIndicator: false },
+                routes.map(function(r) {
+                  return React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-4', key: r.id,
+                    style: [styles.routeCard, { borderColor: r.color }],
+                    onPress: function() { handleSelectRoute(r); },
+                    componentId: 'route-option-' + r.id
+                  },
+                    React.createElement(View, { testID: 'View-21', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 } },
+                      React.createElement(View, { testID: 'View-22', style: [styles.routeTagBadge, { backgroundColor: r.color + '22', borderColor: r.color }] },
+                        React.createElement(Text, { testID: 'Text-14', style: { color: r.color, fontSize: 9, fontWeight: 'bold' } }, r.tag)
+                      ),
+                      React.createElement(Text, { testID: 'Text-15', style: [styles.routeCardTitle, { color: r.color }] }, r.name)
+                    ),
+                    React.createElement(Text, { testID: 'Text-16', style: styles.routeCardDesc }, r.description),
+                    React.createElement(View, { testID: 'View-23', style: styles.routeMetaRow },
+                      React.createElement(View, { testID: 'View-24', style: styles.routeMetaItem },
+                        React.createElement(MaterialIcons, { testID: 'MaterialIcons-10', name: 'schedule', size: 14, color: textSecondary }),
+                        React.createElement(Text, { testID: 'Text-17', style: styles.routeMetaText }, r.duration)
+                      ),
+                      React.createElement(View, { testID: 'View-25', style: styles.routeMetaItem },
+                        React.createElement(MaterialIcons, { testID: 'MaterialIcons-11', name: 'straighten', size: 14, color: textSecondary }),
+                        React.createElement(Text, { testID: 'Text-18', style: styles.routeMetaText }, r.distance)
+                      ),
+                      React.createElement(View, { testID: 'View-26', style: styles.routeMetaItem },
+                        React.createElement(MaterialIcons, { testID: 'MaterialIcons-12', name: 'stars', size: 14, color: accentColor }),
+                        React.createElement(Text, { testID: 'Text-19', style: [styles.routeMetaText, { color: accentColor }] }, '+' + r.points + ' pts')
+                      )
+                    ),
+                    renderAqiBar(r.aqi),
+                    React.createElement(View, { testID: 'View-27', style: { marginTop: 8, flexDirection: 'row', flexWrap: 'wrap' } },
+                      r.segments.map(function(seg, i) {
+                        return React.createElement(View, { testID: 'View-28', key: String(i), style: styles.segmentChip },
+                          React.createElement(Text, { testID: 'Text-20', style: styles.segmentChipText }, seg)
+                        );
+                      })
+                    )
+                  );
+                })
+              )
+            : null
+        )
+      )
+    );
+  };
+  // @end:RouteModal
+
+  // @section:MapScreen-state @depends:[ThemeContext,static-data]
+  var useMapScreenState = function() {
+    var themeCtx = useTheme();
+    var theme = themeCtx.theme;
+    var showRouteModalState = useState(false);
+    var showRouteModal = showRouteModalState[0];
+    var setShowRouteModal = showRouteModalState[1];
+    var showDigitalTwinState = useState(false);
+    var showDigitalTwin = showDigitalTwinState[0];
+    var setShowDigitalTwin = showDigitalTwinState[1];
+    var selectedZoneState = useState(null);
+    var selectedZone = selectedZoneState[0];
+    var setSelectedZone = selectedZoneState[1];
+    var activeRouteState = useState(null);
+    var activeRoute = activeRouteState[0];
+    var setActiveRoute = activeRouteState[1];
+    var locatingState = useState(false);
+    var locating = locatingState[0];
+    var setLocating = locatingState[1];
+    var aqiState = useState(42);
+    var currentAqi = aqiState[0];
+    var setCurrentAqi = aqiState[1];
+    var rewardsData = useQuery('user_rewards');
+    var totalPoints = useMemo(function() {
+      if (!rewardsData.data || rewardsData.data.length === 0) return 0;
+      return rewardsData.data.reduce(function(sum, r) { return sum + (r.points || 0); }, 0);
+    }, [rewardsData.data]);
+    return {
+      theme: theme,
+      showRouteModal: showRouteModal, setShowRouteModal: setShowRouteModal,
+      showDigitalTwin: showDigitalTwin, setShowDigitalTwin: setShowDigitalTwin,
+      selectedZone: selectedZone, setSelectedZone: setSelectedZone,
+      activeRoute: activeRoute, setActiveRoute: setActiveRoute,
+      locating: locating, setLocating: setLocating,
+      currentAqi: currentAqi, setCurrentAqi: setCurrentAqi,
+      totalPoints: totalPoints,
+      refetchRewards: rewardsData.refetch,
+    };
+  };
+  // @end:MapScreen-state
+
+  // @section:MapScreen-ZonePopup @depends:[styles,static-data]
+  var renderZonePopup = function(zone, onClose, onDetails, theme) {
+    if (!zone) return null;
+    return React.createElement(View, { testID: 'View-29', style: [styles.zonePopup, { borderColor: zone.color }],
+      componentId: 'zone-popup'
+    },
+      React.createElement(View, { testID: 'View-30', style: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 } },
+        React.createElement(View, { testID: 'View-31', style: { flexDirection: 'row', alignItems: 'center' } },
+          React.createElement(View, { testID: 'View-32', style: [styles.zoneDot, { backgroundColor: zone.color }] }),
+          React.createElement(Text, { testID: 'Text-21', style: styles.zonePopupName }, zone.name)
+        ),
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-5', onPress: onClose, componentId: 'zone-popup-close' },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-13', name: 'close', size: 20, color: textSecondary })
+        )
+      ),
+      React.createElement(View, { testID: 'View-33', style: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 } },
+        React.createElement(View, { testID: 'View-34', style: styles.zoneMetric },
+          React.createElement(Text, { testID: 'Text-22', style: [styles.zoneMetricVal, { color: zone.color }] }, zone.level + '%'),
+          React.createElement(Text, { testID: 'Text-23', style: styles.zoneMetricLbl }, 'Density')
+        ),
+        React.createElement(View, { testID: 'View-35', style: styles.zoneMetric },
+          React.createElement(Text, { testID: 'Text-24', style: [styles.zoneMetricVal, { color: primaryColor }] }, '+' + zone.delay + 'm'),
+          React.createElement(Text, { testID: 'Text-25', style: styles.zoneMetricLbl }, 'Delay')
+        ),
+        React.createElement(View, { testID: 'View-36', style: styles.zoneMetric },
+          React.createElement(Text, { testID: 'Text-26', style: [styles.zoneMetricVal, { color: zone.aqi <= 35 ? accentColor : neonOrange }] }, zone.aqi),
+          React.createElement(Text, { testID: 'Text-27', style: styles.zoneMetricLbl }, 'AQI')
+        )
+      ),
+      React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-6', style: styles.detailsBtn,
+        onPress: function() { onDetails(zone); },
+        componentId: 'btn-zone-details'
+      },
+        React.createElement(Text, { testID: 'Text-28', style: styles.detailsBtnText }, 'View Full Details'),
+        React.createElement(MaterialIcons, { testID: 'MaterialIcons-14', name: 'arrow-forward', size: 16, color: primaryColor })
+      )
+    );
+  };
+  // @end:MapScreen-ZonePopup
+
+  // @section:MapScreen @depends:[MapScreen-state,MapScreen-ZonePopup,RouteModal,styles]
+  var MapScreen = function(props) {
+    var navigation = props.navigation;
+    var insets = useSafeAreaInsets();
+    var state = useMapScreenState();
+    var routesQuery = useQuery('saved_routes');
+
+    var locationHook = useLocation();
+    var getCurrentLocation = locationHook.getCurrentLocation;
+    var watchLocation = locationHook.watchLocation;
+    var stopWatching = locationHook.stopWatching;
+
+    var mapsHook = useMaps({ latitude: 37.7749, longitude: -122.4194, latitudeDelta: 0.06, longitudeDelta: 0.06 });
+    var MapView = mapsHook.MapView;
+    var Marker = mapsHook.Marker;
+    var Polyline = mapsHook.Polyline;
+    var region = mapsHook.region;
+    var setRegion = mapsHook.setRegion;
+    var animateToRegion = mapsHook.animateToRegion;
+    var mapRef = mapsHook.mapRef;
+
+    var fabBottom = Platform.OS === 'web' ? WEB_TAB_MENU_PADDING : (TAB_MENU_HEIGHT + insets.bottom + FAB_SPACING);
+
+    var handleLocateMe = useCallback(function() {
+      state.setLocating(true);
+      getCurrentLocation().then(function(result) {
+        state.setLocating(false);
+        if (result.error) {
+          Platform.OS === 'web' ? window.alert('Location: ' + result.error) : Alert.alert('Location', result.error);
+          return;
+        }
+        animateToRegion({ latitude: result.latitude, longitude: result.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 }, 800);
+        state.setCurrentAqi(Math.floor(25 + Math.random() * 45));
+      });
+    }, [getCurrentLocation, animateToRegion]);
+
+    var handleZonePress = useCallback(function(zone) {
+      state.setSelectedZone(zone);
+    }, []);
+
+    var getAqiColor = function(aqi) {
+      return aqi <= 30 ? accentColor : aqi <= 60 ? neonOrange : '#EF4444';
+    };
+    var getAqiLabel = function(aqi) {
+      return aqi <= 30 ? 'Good' : aqi <= 60 ? 'Moderate' : aqi <= 100 ? 'Unhealthy' : 'Hazardous';
+    };
+
+    var tlColor = function(status) {
+      return status === 'green' ? accentColor : status === 'red' ? '#EF4444' : neonOrange;
+    };
+
+    return React.createElement(View, { testID: 'View-37', style: { flex: 1, backgroundColor: backgroundColor }, componentId: 'map-screen' },
+      React.createElement(View, { testID: 'View-38', style: { position: 'absolute', top: insets.top + 8, left: 12, right: 12, zIndex: 20, flexDirection: 'row', alignItems: 'center' },
+        componentId: 'map-topbar'
+      },
+        React.createElement(View, { testID: 'View-39', style: styles.mapSearchBar },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-15', name: 'grid-on', size: 18, color: primaryColor }),
+          React.createElement(Text, { testID: 'Text-29', style: { color: textSecondary, fontSize: 14, marginLeft: 8, flex: 1 } }, 'GridFlow AI  —  Live Traffic'),
+          React.createElement(View, { testID: 'View-40', style: [styles.aqiChip, { backgroundColor: getAqiColor(state.currentAqi) + '22', borderColor: getAqiColor(state.currentAqi) }] },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-16', name: 'air', size: 12, color: getAqiColor(state.currentAqi) }),
+            React.createElement(Text, { testID: 'Text-30', style: { color: getAqiColor(state.currentAqi), fontSize: 11, fontWeight: 'bold', marginLeft: 3 } }, 'AQI ' + state.currentAqi)
+          )
+        )
+      ),
+      React.createElement(View, { testID: 'View-41', style: { position: 'absolute', top: insets.top + 64, left: 12, right: 12, zIndex: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } },
+        React.createElement(View, { testID: 'View-42', style: styles.pointsBadge },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-17', name: 'stars', size: 14, color: accentColor }),
+          React.createElement(Text, { testID: 'Text-31', style: { color: accentColor, fontSize: 12, fontWeight: 'bold', marginLeft: 4 } }, state.totalPoints + ' pts')
+        ),
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-7', style: [styles.twinToggle, state.showDigitalTwin && { backgroundColor: primaryColor + '33', borderColor: primaryColor }],
+          onPress: function() { state.setShowDigitalTwin(function(p) { return !p; }); },
+          componentId: 'btn-digital-twin'
+        },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-18', name: 'device-hub', size: 14, color: state.showDigitalTwin ? primaryColor : textSecondary }),
+          React.createElement(Text, { testID: 'Text-32', style: { color: state.showDigitalTwin ? primaryColor : textSecondary, fontSize: 11, marginLeft: 4, fontWeight: 'bold' } }, 'Digital Twin')
+        )
+      ),
+      React.createElement(View, { testID: 'View-43', style: { flex: 1 } },
+        React.createElement(MapView, { testID: 'MapView-1', ref: mapRef,
+          provider: 'google',
+          style: { flex: 1 },
+          region: region,
+          onRegionChangeComplete: setRegion,
+          showsUserLocation: true,
+          customMapStyle: [{ elementType: 'geometry', stylers: [{ color: '#0A0E1A' }] }, { elementType: 'labels.text.fill', stylers: [{ color: '#64748B' }] }, { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#1A2235' }] }, { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0A1628' }] }],
+        },
+          CONGESTION_ZONES.map(function(zone) {
+            return React.createElement(Marker, { testID: 'Marker-1', key: zone.id,
+              coordinate: { latitude: zone.lat, longitude: zone.lng },
+              title: zone.name,
+              description: zone.density + ' — AQI ' + zone.aqi,
+              onPress: function() { handleZonePress(zone); },
+            },
+              React.createElement(View, { testID: 'View-44', style: [styles.customMarker, { backgroundColor: zone.color + '33', borderColor: zone.color }] },
+                React.createElement(View, { testID: 'View-45', style: [styles.markerDot, { backgroundColor: zone.color }] }),
+                React.createElement(Text, { testID: 'Text-33', style: { color: zone.color, fontSize: 9, fontWeight: 'bold', marginTop: 1 } }, zone.level + '%')
+              )
+            );
+          }),
+          state.showDigitalTwin
+            ? TRAFFIC_LIGHTS.map(function(tl) {
+                return React.createElement(Marker, { testID: 'Marker-2', key: tl.id,
+                  coordinate: { latitude: tl.lat, longitude: tl.lng },
+                  title: 'Smart Light',
+                  description: 'Status: ' + tl.status + '  Efficiency: ' + tl.efficiency + '%',
+                },
+                  React.createElement(View, { testID: 'View-46', style: [styles.tlMarker, { backgroundColor: tlColor(tl.status) + '44', borderColor: tlColor(tl.status) }] },
+                    React.createElement(MaterialIcons, { testID: 'MaterialIcons-19', name: 'traffic', size: 14, color: tlColor(tl.status) })
+                  )
+                );
+              })
+            : null,
+          state.activeRoute
+            ? React.createElement(Polyline, { testID: 'Polyline-1', key: 'active-route',
+                coordinates: [
+                  { latitude: 37.7749, longitude: -122.4194 },
+                  { latitude: 37.7800, longitude: -122.4150 },
+                  { latitude: 37.7850, longitude: -122.4100 },
+                  { latitude: 37.7900, longitude: -122.4050 },
+                ],
+                strokeColor: state.activeRoute.color,
+                strokeWidth: 4,
+              })
+            : null
+        )
+      ),
+      state.selectedZone
+        ? React.createElement(View, { testID: 'View-47', style: { position: 'absolute', bottom: fabBottom + 60, left: 12, right: 12, zIndex: 30 } },
+            renderZonePopup(state.selectedZone, function() { state.setSelectedZone(null); }, function(zone) { state.setSelectedZone(null); navigation.push('CongestionDetail', { zoneId: zone.id }); }, state.theme)
+          )
+        : null,
+      React.createElement(View, { testID: 'View-48', style: { position: 'absolute', right: 12, bottom: fabBottom, zIndex: 25, alignItems: 'flex-end' } },
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-8', style: [styles.locateMeBtn, { marginBottom: 10 }],
+          onPress: handleLocateMe,
+          componentId: 'btn-locate-me'
+        },
+          state.locating
+            ? React.createElement(ActivityIndicator, { testID: 'ActivityIndicator-2', size: 'small', color: primaryColor })
+            : React.createElement(MaterialIcons, { testID: 'MaterialIcons-20', name: 'my-location', size: 22, color: primaryColor })
+        ),
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-9', style: styles.routeFab,
+          onPress: function() { state.setShowRouteModal(true); },
+          componentId: 'btn-open-route-modal'
+        },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-21', name: 'psychology', size: 22, color: backgroundColor }),
+          React.createElement(Text, { testID: 'Text-34', style: styles.routeFabText }, 'AI Route')
+        )
+      ),
+      React.createElement(View, { testID: 'View-49', style: { position: 'absolute', bottom: fabBottom + 4, left: 12, zIndex: 25 } },
+        React.createElement(View, { testID: 'View-50', style: styles.legendRow },
+          React.createElement(View, { testID: 'View-51', style: [styles.legendDot, { backgroundColor: accentColor }] }),
+          React.createElement(Text, { testID: 'Text-35', style: styles.legendText }, 'Low'),
+          React.createElement(View, { testID: 'View-52', style: [styles.legendDot, { backgroundColor: neonOrange, marginLeft: 8 }] }),
+          React.createElement(Text, { testID: 'Text-36', style: styles.legendText }, 'Med'),
+          React.createElement(View, { testID: 'View-53', style: [styles.legendDot, { backgroundColor: '#EF4444', marginLeft: 8 }] }),
+          React.createElement(Text, { testID: 'Text-37', style: styles.legendText }, 'High')
+        )
+      ),
+      React.createElement(RouteModal, { testID: 'RouteModal-1', visible: state.showRouteModal,
+        onClose: function() { state.setShowRouteModal(false); },
+        theme: state.theme,
+        insetsTop: insets.top,
+        insetsBottom: insets.bottom,
+        onSelectRoute: function(route) { state.setActiveRoute(route); },
+        refetchRoutes: routesQuery.refetch,
+        refetchRewards: state.refetchRewards,
+      })
+    );
+  };
+  // @end:MapScreen
+
+  // @section:CongestionDetailScreen @depends:[static-data,ThemeContext,styles]
+  var CongestionDetailScreen = function(props) {
+    var navigation = props.navigation;
+    var route = props.route;
+    var zoneId = route && route.params ? route.params.zoneId : null;
+    var zone = zoneId ? CONGESTION_ZONES.find(function(z) { return z.id === zoneId; }) : CONGESTION_ZONES[0];
+    if (!zone) zone = CONGESTION_ZONES[0];
+
+    var themeCtx = useTheme();
+    var theme = themeCtx.theme;
+    var insets = useSafeAreaInsets();
+    var scrollHeight = Dimensions.get('window').height - HEADER_HEIGHT - insets.top;
+
+    var getAqiLabel = function(aqi) {
+      return aqi <= 30 ? 'Good' : aqi <= 60 ? 'Moderate' : aqi <= 100 ? 'Unhealthy' : 'Hazardous';
+    };
+    var getAqiAdvice = function(aqi) {
+      return aqi <= 30 ? 'Air quality is excellent. No precautions needed.' : aqi <= 60 ? 'Acceptable air quality. Sensitive groups should limit prolonged exposure.' : 'Unhealthy for sensitive groups. Consider alternate routes.';
+    };
+
+    var shareHook = useShare();
+    var share = shareHook.share;
+    var handleShare = function() {
+      share({ message: 'GridFlow AI Alert: ' + zone.name + ' — Congestion ' + zone.level + '%, AQI ' + zone.aqi + '. Delay +' + zone.delay + 'min. Check GridFlow AI.' }).then(function(res) {
+        if (res && res.error) {
+          Platform.OS === 'web' ? window.alert(res.error) : Alert.alert('Share Error', res.error);
+        }
+      });
+    };
+
+    return React.createElement(View, { testID: 'View-54', style: { flex: 1, backgroundColor: backgroundColor }, componentId: 'congestion-detail-screen' },
+      React.createElement(View, { testID: 'View-55', style: { height: HEADER_HEIGHT + insets.top, paddingTop: insets.top, backgroundColor: cardColor, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#1E3A5F' },
+        componentId: 'detail-header'
+      },
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-10', onPress: function() { navigation.goBack(); }, componentId: 'btn-back', style: { marginRight: 12 } },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-22', name: 'arrow-back', size: 24, color: textPrimary })
+        ),
+        React.createElement(View, { testID: 'View-56', style: { flex: 1 } },
+          React.createElement(Text, { testID: 'Text-38', style: styles.detailHeaderTitle, numberOfLines: 1 }, zone.name),
+          React.createElement(Text, { testID: 'Text-39', style: { color: textSecondary, fontSize: 12 } }, 'Congestion Zone Analysis')
+        ),
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-11', onPress: handleShare, componentId: 'btn-share-zone', style: { padding: 4 } },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-23', name: 'share', size: 22, color: primaryColor })
+        )
+      ),
+      React.createElement(ScrollView, { testID: 'ScrollView-2', style: Platform.OS === 'web' ? { height: scrollHeight, overflow: 'auto' } : { flex: 1 },
+        contentContainerStyle: { padding: 16, paddingBottom: insets.bottom + SCROLL_EXTRA_PADDING }
+      },
+        React.createElement(View, { testID: 'View-57', style: [styles.detailHeroCard, { borderColor: zone.color }], componentId: 'detail-hero' },
+          React.createElement(View, { testID: 'View-58', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 } },
+            React.createElement(View, { testID: 'View-59', style: [styles.densityBadge, { backgroundColor: zone.color + '22', borderColor: zone.color }] },
+              React.createElement(Text, { testID: 'Text-40', style: { color: zone.color, fontSize: 12, fontWeight: 'bold' } }, zone.density.toUpperCase() + ' TRAFFIC')
+            )
+          ),
+          React.createElement(Text, { testID: 'Text-41', style: styles.heroLevel }, zone.level + '%'),
+          React.createElement(Text, { testID: 'Text-42', style: { color: textSecondary, fontSize: 14, marginTop: 4 } }, 'Current Congestion Level'),
+          React.createElement(View, { testID: 'View-60', style: { height: 8, backgroundColor: '#1E3A5F', borderRadius: 4, marginTop: 12 } },
+            React.createElement(View, { testID: 'View-61', style: { width: zone.level + '%', height: 8, backgroundColor: zone.color, borderRadius: 4 } })
+          )
+        ),
+        React.createElement(View, { testID: 'View-62', style: styles.metricsGrid, componentId: 'metrics-grid' },
+          React.createElement(View, { testID: 'View-63', style: [styles.metricCard, { borderColor: neonOrange }] },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-24', name: 'schedule', size: 22, color: neonOrange }),
+            React.createElement(Text, { testID: 'Text-43', style: [styles.metricCardVal, { color: neonOrange }] }, '+' + zone.delay + ' min'),
+            React.createElement(Text, { testID: 'Text-44', style: styles.metricCardLbl }, 'Estimated Delay')
+          ),
+          React.createElement(View, { testID: 'View-64', style: [styles.metricCard, { borderColor: primaryColor }] },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-25', name: 'air', size: 22, color: primaryColor }),
+            React.createElement(Text, { testID: 'Text-45', style: [styles.metricCardVal, { color: primaryColor }] }, zone.aqi),
+            React.createElement(Text, { testID: 'Text-46', style: styles.metricCardLbl }, 'Air Quality Index')
+          ),
+          React.createElement(View, { testID: 'View-65', style: [styles.metricCard, { borderColor: accentColor }] },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-26', name: 'gps-fixed', size: 22, color: accentColor }),
+            React.createElement(Text, { testID: 'Text-47', style: [styles.metricCardVal, { color: accentColor }] }, zone.lat.toFixed(3)),
+            React.createElement(Text, { testID: 'Text-48', style: styles.metricCardLbl }, 'Latitude')
+          ),
+          React.createElement(View, { testID: 'View-66', style: [styles.metricCard, { borderColor: neonPurple }] },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-27', name: 'gps-not-fixed', size: 22, color: neonPurple }),
+            React.createElement(Text, { testID: 'Text-49', style: [styles.metricCardVal, { color: neonPurple }] }, zone.lng.toFixed(3)),
+            React.createElement(Text, { testID: 'Text-50', style: styles.metricCardLbl }, 'Longitude')
+          )
+        ),
+        React.createElement(View, { testID: 'View-67', style: [styles.infoCard, { marginBottom: 12 }], componentId: 'aqi-card' },
+          React.createElement(View, { testID: 'View-68', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 } },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-28', name: 'air', size: 20, color: primaryColor }),
+            React.createElement(Text, { testID: 'Text-51', style: [styles.infoCardTitle, { marginLeft: 8 }] }, 'Air Quality Analysis')
+          ),
+          React.createElement(View, { testID: 'View-69', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 } },
+            React.createElement(View, { testID: 'View-70', style: { width: 10, height: 10, borderRadius: 5, backgroundColor: zone.aqi <= 30 ? accentColor : zone.aqi <= 60 ? neonOrange : '#EF4444', marginRight: 8 } }),
+            React.createElement(Text, { testID: 'Text-52', style: { color: zone.aqi <= 30 ? accentColor : zone.aqi <= 60 ? neonOrange : '#EF4444', fontSize: 16, fontWeight: 'bold' } }, getAqiLabel(zone.aqi)),
+            React.createElement(Text, { testID: 'Text-53', style: { color: textSecondary, fontSize: 14, marginLeft: 8 } }, 'AQI: ' + zone.aqi + ' / 150')
+          ),
+          React.createElement(View, { testID: 'View-71', style: { height: 6, backgroundColor: '#1E3A5F', borderRadius: 3, marginBottom: 10 } },
+            React.createElement(View, { testID: 'View-72', style: { width: (zone.aqi / 150 * 100) + '%', height: 6, backgroundColor: zone.aqi <= 30 ? accentColor : zone.aqi <= 60 ? neonOrange : '#EF4444', borderRadius: 3 } })
+          ),
+          React.createElement(Text, { testID: 'Text-54', style: { color: textSecondary, fontSize: 13, lineHeight: 20 } }, getAqiAdvice(zone.aqi))
+        ),
+        React.createElement(View, { testID: 'View-73', style: styles.infoCard, componentId: 'description-card' },
+          React.createElement(View, { testID: 'View-74', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 } },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-29', name: 'info-outline', size: 20, color: accentColor }),
+            React.createElement(Text, { testID: 'Text-55', style: [styles.infoCardTitle, { marginLeft: 8 }] }, 'Zone Status')
+          ),
+          React.createElement(Text, { testID: 'Text-56', style: { color: textSecondary, fontSize: 14, lineHeight: 22 } }, zone.description),
+          React.createElement(View, { testID: 'View-75', style: { marginTop: 14, padding: 10, backgroundColor: backgroundColor, borderRadius: 8, borderLeftWidth: 3, borderLeftColor: zone.color } },
+            React.createElement(Text, { testID: 'Text-57', style: { color: textPrimary, fontSize: 13, fontWeight: '600' } }, 'AI Recommendation'),
+            React.createElement(Text, { testID: 'Text-58', style: { color: textSecondary, fontSize: 13, marginTop: 4, lineHeight: 20 } },
+              zone.density === 'high'
+                ? 'Avoid this zone for the next 30 minutes. Consider using the AI Route Engine for alternate paths.'
+                : zone.density === 'medium'
+                  ? 'Traffic is manageable. Slight delays expected. Monitor updates.'
+                  : 'Clear conditions. Proceed normally.'
+            )
+          )
+        ),
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-12', style: [styles.calcBtn, { marginTop: 16 }],
+          onPress: function() { navigation.goBack(); },
+          componentId: 'btn-back-to-map'
+        },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-30', name: 'map', size: 18, color: backgroundColor }),
+          React.createElement(Text, { testID: 'Text-59', style: [styles.calcBtnText, { marginLeft: 6 }] }, 'Back to Live Map')
+        )
+      )
+    );
+  };
+  // @end:CongestionDetailScreen
+
+  // @section:DashboardScreen @depends:[static-data,ThemeContext,styles]
+  var DashboardScreen = function(props) {
+    var themeCtx = useTheme();
+    var theme = themeCtx.theme;
+    var userRole = themeCtx.userRole;
+    var insets = useSafeAreaInsets();
+    var scrollBottomPadding = Platform.OS === 'web' ? WEB_TAB_MENU_PADDING : (TAB_MENU_HEIGHT + insets.bottom + SCROLL_EXTRA_PADDING);
+    var [activeTab, setActiveTab] = useState('predictive');
+
+    var renderPredictiveBar = function(item, index) {
+      var maxH = 80;
+      var h = Math.round(item.level / 100 * maxH);
+      var color = item.level >= 80 ? '#EF4444' : item.level >= 60 ? neonOrange : accentColor;
+      return React.createElement(View, { testID: 'View-76', key: String(index), style: { alignItems: 'center', flex: 1 } },
+        React.createElement(Text, { testID: 'Text-60', style: { color: color, fontSize: 10, fontWeight: 'bold', marginBottom: 4 } }, item.level + '%'),
+        React.createElement(View, { testID: 'View-77', style: { width: 28, height: maxH, backgroundColor: '#1E3A5F', borderRadius: 4, justifyContent: 'flex-end', overflow: 'hidden' } },
+          React.createElement(View, { testID: 'View-78', style: { width: 28, height: h, backgroundColor: color, borderRadius: 4 } })
+        ),
+        React.createElement(Text, { testID: 'Text-61', style: { color: textSecondary, fontSize: 10, marginTop: 4 } }, item.time),
+        React.createElement(Text, { testID: 'Text-62', style: { color: textSecondary, fontSize: 9 } }, item.zones + ' zones')
+      );
+    };
+
+    return React.createElement(View, { testID: 'View-79', style: { flex: 1, backgroundColor: backgroundColor }, componentId: 'dashboard-screen' },
+      React.createElement(View, { testID: 'View-80', style: { height: HEADER_HEIGHT + insets.top, paddingTop: insets.top, backgroundColor: cardColor, justifyContent: 'center', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#1E3A5F' },
+        componentId: 'dashboard-header'
+      },
+        React.createElement(View, { testID: 'View-81', style: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } },
+          React.createElement(View, { testID: 'View-82', style: { flexDirection: 'row', alignItems: 'center' } },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-31', name: 'insights', size: 22, color: primaryColor }),
+            React.createElement(Text, { testID: 'Text-63', style: [styles.screenTitle, { marginLeft: 8 }] }, 'Predictive Dashboard')
+          ),
+          React.createElement(View, { testID: 'View-83', style: [styles.roleBadge, { backgroundColor: userRole === 'operator' ? primaryColor + '22' : accentColor + '22', borderColor: userRole === 'operator' ? primaryColor : accentColor }] },
+            React.createElement(Text, { testID: 'Text-64', style: { color: userRole === 'operator' ? primaryColor : accentColor, fontSize: 10, fontWeight: 'bold' } }, userRole === 'operator' ? 'OPERATOR' : 'COMMUTER')
+          )
+        )
+      ),
+      React.createElement(View, { testID: 'View-84', style: { flexDirection: 'row', backgroundColor: cardColor, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#1E3A5F' } },
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-13', style: [styles.dashTab, activeTab === 'predictive' && { borderColor: primaryColor }],
+          onPress: function() { setActiveTab('predictive'); },
+          componentId: 'dash-tab-predictive'
+        },
+          React.createElement(Text, { testID: 'Text-65', style: { color: activeTab === 'predictive' ? primaryColor : textSecondary, fontSize: 13, fontWeight: activeTab === 'predictive' ? 'bold' : 'normal' } }, 'AI Forecast')
+        ),
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-14', style: [styles.dashTab, activeTab === 'zones' && { borderColor: accentColor }],
+          onPress: function() { setActiveTab('zones'); },
+          componentId: 'dash-tab-zones'
+        },
+          React.createElement(Text, { testID: 'Text-66', style: { color: activeTab === 'zones' ? accentColor : textSecondary, fontSize: 13, fontWeight: activeTab === 'zones' ? 'bold' : 'normal' } }, 'Zone Status')
+        ),
+        userRole === 'operator'
+          ? React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-15', style: [styles.dashTab, activeTab === 'metrics' && { borderColor: neonPurple }],
+              onPress: function() { setActiveTab('metrics'); },
+              componentId: 'dash-tab-metrics'
+            },
+              React.createElement(Text, { testID: 'Text-67', style: { color: activeTab === 'metrics' ? neonPurple : textSecondary, fontSize: 13, fontWeight: activeTab === 'metrics' ? 'bold' : 'normal' } }, 'Flow Grid')
+            )
+          : null
+      ),
+      React.createElement(ScrollView, { testID: 'ScrollView-3', style: { flex: 1 },
+        contentContainerStyle: { padding: 16, paddingBottom: scrollBottomPadding }
+      },
+        activeTab === 'predictive'
+          ? React.createElement(View, { testID: 'View-85', componentId: 'predictive-content' },
+              React.createElement(View, { testID: 'View-86', style: styles.sectionCard },
+                React.createElement(View, { testID: 'View-87', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 } },
+                  React.createElement(MaterialIcons, { testID: 'MaterialIcons-32', name: 'psychology', size: 18, color: primaryColor }),
+                  React.createElement(Text, { testID: 'Text-68', style: [styles.cardTitle, { marginLeft: 6 }] }, 'AI Congestion Forecast'),
+                  React.createElement(Text, { testID: 'Text-69', style: { color: textSecondary, fontSize: 11, marginLeft: 'auto' } }, 'Next 60 min')
+                ),
+                React.createElement(Text, { testID: 'Text-70', style: { color: textSecondary, fontSize: 12, marginBottom: 16 } }, 'Predictive hotspot analysis based on historical patterns'),
+                React.createElement(View, { testID: 'View-88', style: { flexDirection: 'row', alignItems: 'flex-end', height: 120, paddingTop: 8 } },
+                  PREDICTION_DATA.map(function(item, i) { return renderPredictiveBar(item, i); })
+                )
+              ),
+              React.createElement(View, { testID: 'View-89', style: [styles.sectionCard, { marginTop: 12 }] },
+                React.createElement(View, { testID: 'View-90', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 } },
+                  React.createElement(MaterialIcons, { testID: 'MaterialIcons-33', name: 'warning-amber', size: 18, color: neonOrange }),
+                  React.createElement(Text, { testID: 'Text-71', style: [styles.cardTitle, { marginLeft: 6 }] }, 'Predicted Hotspots')
+                ),
+                CONGESTION_ZONES.filter(function(z) { return z.density === 'high'; }).map(function(zone) {
+                  return React.createElement(View, { testID: 'View-91', key: zone.id, style: styles.hotspotRow },
+                    React.createElement(View, { testID: 'View-92', style: [styles.hotspotDot, { backgroundColor: zone.color }] }),
+                    React.createElement(View, { testID: 'View-93', style: { flex: 1 } },
+                      React.createElement(Text, { testID: 'Text-72', style: { color: textPrimary, fontSize: 13, fontWeight: '600' } }, zone.name),
+                      React.createElement(Text, { testID: 'Text-73', style: { color: textSecondary, fontSize: 12 } }, 'Peak in ~20 min — AQI ' + zone.aqi)
+                    ),
+                    React.createElement(View, { testID: 'View-94', style: [styles.levelChip, { backgroundColor: zone.color + '22' }] },
+                      React.createElement(Text, { testID: 'Text-74', style: { color: zone.color, fontSize: 12, fontWeight: 'bold' } }, zone.level + '%')
+                    )
+                  );
+                })
+              )
+            )
+          : activeTab === 'zones'
+            ? React.createElement(View, { testID: 'View-95', componentId: 'zones-content' },
+                CONGESTION_ZONES.map(function(zone) {
+                  return React.createElement(View, { testID: 'View-96', key: zone.id, style: [styles.zoneListCard, { borderColor: zone.color }] },
+                    React.createElement(View, { testID: 'View-97', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 } },
+                      React.createElement(View, { testID: 'View-98', style: [styles.zoneDot, { backgroundColor: zone.color }] }),
+                      React.createElement(Text, { testID: 'Text-75', style: styles.zoneListName }, zone.name),
+                      React.createElement(View, { testID: 'View-99', style: [styles.densityBadge, { backgroundColor: zone.color + '22', borderColor: zone.color, marginLeft: 'auto' }] },
+                        React.createElement(Text, { testID: 'Text-76', style: { color: zone.color, fontSize: 10, fontWeight: 'bold' } }, zone.density.toUpperCase())
+                      )
+                    ),
+                    React.createElement(View, { testID: 'View-100', style: { height: 6, backgroundColor: '#1E3A5F', borderRadius: 3, marginBottom: 8 } },
+                      React.createElement(View, { testID: 'View-101', style: { width: zone.level + '%', height: 6, backgroundColor: zone.color, borderRadius: 3 } })
+                    ),
+                    React.createElement(View, { testID: 'View-102', style: { flexDirection: 'row', justifyContent: 'space-between' } },
+                      React.createElement(Text, { testID: 'Text-77', style: { color: textSecondary, fontSize: 11 } }, 'Delay: +' + zone.delay + ' min'),
+                      React.createElement(Text, { testID: 'Text-78', style: { color: textSecondary, fontSize: 11 } }, 'AQI: ' + zone.aqi),
+                      React.createElement(Text, { testID: 'Text-79', style: { color: textSecondary, fontSize: 11 } }, zone.level + '% density')
+                    )
+                  );
+                })
+              )
+            : React.createElement(View, { testID: 'View-103', componentId: 'metrics-content' },
+                React.createElement(View, { testID: 'View-104', style: styles.sectionCard },
+                  React.createElement(View, { testID: 'View-105', style: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 } },
+                    React.createElement(MaterialIcons, { testID: 'MaterialIcons-34', name: 'grid-view', size: 18, color: neonPurple }),
+                    React.createElement(Text, { testID: 'Text-80', style: [styles.cardTitle, { marginLeft: 6 }] }, 'City Flow Metrics Grid')
+                  ),
+                  React.createElement(View, { testID: 'View-106', style: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 } },
+                    OPERATOR_METRICS.map(function(m, i) {
+                      return React.createElement(View, { testID: 'View-107', key: String(i), style: styles.operatorMetricCard },
+                        React.createElement(Text, { testID: 'Text-81', style: { color: textSecondary, fontSize: 11, marginBottom: 4 } }, m.label),
+                        React.createElement(Text, { testID: 'Text-82', style: { color: textPrimary, fontSize: 18, fontWeight: 'bold' } }, m.value),
+                        React.createElement(View, { testID: 'View-108', style: { flexDirection: 'row', alignItems: 'center', marginTop: 4 } },
+                          React.createElement(MaterialIcons, { testID: 'MaterialIcons-35', name: m.up ? 'trending-up' : 'trending-down', size: 12, color: m.up ? accentColor : '#EF4444' }),
+                          React.createElement(Text, { testID: 'Text-83', style: { color: m.up ? accentColor : '#EF4444', fontSize: 11, marginLeft: 3 } }, m.change)
+                        )
+                      );
+                    })
+                  )
+                )
+              )
+      )
+    );
+  };
+  // @end:DashboardScreen
+
+  // @section:RewardsScreen @depends:[static-data,ThemeContext,styles]
+  var RewardsScreen = function(props) {
+    var themeCtx = useTheme();
+    var theme = themeCtx.theme;
+    var insets = useSafeAreaInsets();
+    var scrollBottomPadding = Platform.OS === 'web' ? WEB_TAB_MENU_PADDING : (TAB_MENU_HEIGHT + insets.bottom + SCROLL_EXTRA_PADDING);
+
+    var rewardsQuery = useQuery('user_rewards');
+    var rewards = rewardsQuery.data || [];
+    var totalPoints = rewards.reduce(function(sum, r) { return sum + (r.points || 0); }, 0);
+
+    var currentTier = useMemo(function() {
+      return REWARD_TIERS.find(function(t) { return totalPoints >= t.minPoints && totalPoints <= t.maxPoints; }) || REWARD_TIERS[0];
+    }, [totalPoints]);
+
+    var nextTier = useMemo(function() {
+      var idx = REWARD_TIERS.findIndex(function(t) { return t === currentTier; });
+      return idx < REWARD_TIERS.length - 1 ? REWARD_TIERS[idx + 1] : null;
+    }, [currentTier]);
+
+    var progressPct = nextTier ? Math.min(100, Math.round((totalPoints - currentTier.minPoints) / (nextTier.minPoints - currentTier.minPoints) * 100)) : 100;
+
+    var shareHook = useShare();
+    var share = shareHook.share;
+    var handleShare = function() {
+      share({ message: 'I have ' + totalPoints + ' eco-navigation points on GridFlow AI! Join me in making cities smarter and greener.' }).then(function(res) {
+        if (res && res.error && Platform.OS !== 'web') { Alert.alert('Share', res.error); }
+      });
+    };
+
+    return React.createElement(View, { testID: 'View-109', style: { flex: 1, backgroundColor: backgroundColor }, componentId: 'rewards-screen' },
+      React.createElement(View, { testID: 'View-110', style: { height: HEADER_HEIGHT + insets.top, paddingTop: insets.top, backgroundColor: cardColor, justifyContent: 'center', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#1E3A5F' },
+        componentId: 'rewards-header'
+      },
+        React.createElement(View, { testID: 'View-111', style: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } },
+          React.createElement(View, { testID: 'View-112', style: { flexDirection: 'row', alignItems: 'center' } },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-36', name: 'stars', size: 22, color: accentColor }),
+            React.createElement(Text, { testID: 'Text-84', style: [styles.screenTitle, { marginLeft: 8 }] }, 'Eco Rewards')
+          ),
+          React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-16', onPress: handleShare, componentId: 'btn-share-rewards', style: { padding: 4 } },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-37', name: 'share', size: 22, color: primaryColor })
+          )
+        )
+      ),
+      React.createElement(ScrollView, { testID: 'ScrollView-4', style: { flex: 1 },
+        contentContainerStyle: { padding: 16, paddingBottom: scrollBottomPadding }
+      },
+        React.createElement(View, { testID: 'View-113', style: [styles.rewardHeroCard, { borderColor: currentTier.color }], componentId: 'reward-hero' },
+          React.createElement(View, { testID: 'View-114', style: { alignItems: 'center', marginBottom: 16 } },
+            React.createElement(View, { testID: 'View-115', style: [styles.tierIconWrap, { backgroundColor: currentTier.color + '22', borderColor: currentTier.color }] },
+              React.createElement(MaterialIcons, { testID: 'MaterialIcons-38', name: currentTier.icon, size: 36, color: currentTier.color })
+            ),
+            React.createElement(Text, { testID: 'Text-85', style: [styles.tierName, { color: currentTier.color }] }, currentTier.name),
+            React.createElement(Text, { testID: 'Text-86', style: styles.totalPoints }, totalPoints.toLocaleString()),
+            React.createElement(Text, { testID: 'Text-87', style: { color: textSecondary, fontSize: 13, marginTop: 2 } }, 'Total Eco Points')
+          ),
+          nextTier
+            ? React.createElement(View, { testID: 'View-116' },
+                React.createElement(View, { testID: 'View-117', style: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 } },
+                  React.createElement(Text, { testID: 'Text-88', style: { color: textSecondary, fontSize: 12 } }, 'Progress to ' + nextTier.name),
+                  React.createElement(Text, { testID: 'Text-89', style: { color: nextTier.color, fontSize: 12, fontWeight: 'bold' } }, progressPct + '%')
+                ),
+                React.createElement(View, { testID: 'View-118', style: { height: 6, backgroundColor: '#1E3A5F', borderRadius: 3 } },
+                  React.createElement(View, { testID: 'View-119', style: { width: progressPct + '%', height: 6, backgroundColor: nextTier.color, borderRadius: 3 } })
+                ),
+                React.createElement(Text, { testID: 'Text-90', style: { color: textSecondary, fontSize: 11, marginTop: 6, textAlign: 'right' } }, (nextTier.minPoints - totalPoints) + ' pts to ' + nextTier.name)
+              )
+            : React.createElement(View, { testID: 'View-120', style: { alignItems: 'center' } },
+                React.createElement(Text, { testID: 'Text-91', style: { color: neonPurple, fontSize: 13, fontWeight: 'bold' } }, '🏆 Maximum Tier Reached!')
+              )
+        ),
+        React.createElement(View, { testID: 'View-121', style: { flexDirection: 'row', marginBottom: 12 } },
+          REWARD_TIERS.map(function(tier, i) {
+            var active = tier === currentTier;
+            return React.createElement(View, { testID: 'View-122', key: String(i), style: [styles.tierProgressDot, { backgroundColor: active ? tier.color : '#1E3A5F', borderColor: tier.color, flex: 1, marginHorizontal: 3 }] },
+              React.createElement(Text, { testID: 'Text-92', style: { color: active ? backgroundColor : textSecondary, fontSize: 9, fontWeight: 'bold' } }, tier.name.substring(0, 4))
+            );
+          })
+        ),
+        React.createElement(Text, { testID: 'Text-93', style: styles.sectionLabel }, 'REDEEM POINTS'),
+        REDEMPTION_OPTIONS.map(function(option) {
+          var canRedeem = totalPoints >= option.points && option.available;
+          return React.createElement(View, { testID: 'View-123', key: option.id, style: [styles.redeemCard, !option.available && { opacity: 0.5 }] },
+            React.createElement(View, { testID: 'View-124', style: [styles.redeemIcon, { backgroundColor: (canRedeem ? accentColor : textSecondary) + '22' }] },
+              React.createElement(MaterialIcons, { testID: 'MaterialIcons-39', name: option.icon, size: 24, color: canRedeem ? accentColor : textSecondary })
+            ),
+            React.createElement(View, { testID: 'View-125', style: { flex: 1, marginLeft: 12 } },
+              React.createElement(Text, { testID: 'Text-94', style: { color: textPrimary, fontSize: 14, fontWeight: '600' } }, option.title),
+              React.createElement(Text, { testID: 'Text-95', style: { color: textSecondary, fontSize: 12, marginTop: 2 } }, option.points + ' points required')
+            ),
+            React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-17', style: [styles.redeemBtn, { backgroundColor: canRedeem ? accentColor : '#1E3A5F' }],
+              disabled: !canRedeem,
+              onPress: function() {
+                Platform.OS === 'web' ? window.alert('Redeeming: ' + option.title) : Alert.alert('Redeem', 'Redeeming: ' + option.title);
+              },
+              componentId: 'redeem-btn-' + option.id
+            },
+              React.createElement(Text, { testID: 'Text-96', style: { color: canRedeem ? backgroundColor : textSecondary, fontSize: 12, fontWeight: 'bold' } }, canRedeem ? 'Redeem' : 'Locked')
+            )
+          );
+        }),
+        rewards.length > 0
+          ? React.createElement(View, { testID: 'View-126', style: { marginTop: 12 } },
+              React.createElement(Text, { testID: 'Text-97', style: styles.sectionLabel }, 'RECENT TRIPS'),
+              rewards.slice(0, 5).map(function(r, i) {
+                return React.createElement(View, { testID: 'View-127', key: String(i), style: styles.tripRow },
+                  React.createElement(MaterialIcons, { testID: 'MaterialIcons-40', name: 'eco', size: 16, color: accentColor }),
+                  React.createElement(View, { testID: 'View-128', style: { flex: 1, marginLeft: 10 } },
+                    React.createElement(Text, { testID: 'Text-98', style: { color: textPrimary, fontSize: 13 } }, r.route_name || 'Unknown Route'),
+                    React.createElement(Text, { testID: 'Text-99', style: { color: textSecondary, fontSize: 11 } }, r.trip_type || 'Route')
+                  ),
+                  React.createElement(Text, { testID: 'Text-100', style: { color: accentColor, fontSize: 14, fontWeight: 'bold' } }, '+' + (r.points || 0) + ' pts')
+                );
+              })
+            )
+          : React.createElement(View, { testID: 'View-129', style: { padding: 20, alignItems: 'center' } },
+              React.createElement(MaterialIcons, { testID: 'MaterialIcons-41', name: 'route', size: 36, color: textSecondary }),
+              React.createElement(Text, { testID: 'Text-101', style: { color: textSecondary, fontSize: 14, marginTop: 8, textAlign: 'center' } }, 'Use AI Route Engine to start earning eco points!')
+            )
+      )
+    );
+  };
+  // @end:RewardsScreen
+
+  // @section:ProfileScreen @depends:[ThemeContext,styles]
+  var ProfileScreen = function(props) {
+    var navigation = props.navigation;
+    var themeCtx = useTheme();
+    var theme = themeCtx.theme;
+    var userRole = themeCtx.userRole;
+    var insets = useSafeAreaInsets();
+    var scrollBottomPadding = Platform.OS === 'web' ? WEB_TAB_MENU_PADDING : (TAB_MENU_HEIGHT + insets.bottom + SCROLL_EXTRA_PADDING);
+
+    var routesQuery = useQuery('saved_routes');
+    var routes = routesQuery.data || [];
+
+    var SETTINGS_ITEMS = [
+      { icon: 'notifications', label: 'Traffic Alerts', desc: 'Get notified about congestion near you' },
+      { icon: 'air', label: 'Air Quality Alerts', desc: 'Alert when AQI exceeds threshold' },
+      { icon: 'eco', label: 'Eco Navigation Mode', desc: 'Prioritize low-emission routes' },
+      { icon: 'brightness-6', label: 'Dark Mode', desc: 'Always on — optimized for GridFlow' },
+    ];
+
+    return React.createElement(View, { testID: 'View-130', style: { flex: 1, backgroundColor: backgroundColor }, componentId: 'profile-screen' },
+      React.createElement(View, { testID: 'View-131', style: { height: HEADER_HEIGHT + insets.top, paddingTop: insets.top, backgroundColor: cardColor, justifyContent: 'center', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#1E3A5F' },
+        componentId: 'profile-header'
+      },
+        React.createElement(View, { testID: 'View-132', style: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } },
+          React.createElement(View, { testID: 'View-133', style: { flexDirection: 'row', alignItems: 'center' } },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-42', name: 'person', size: 22, color: primaryColor }),
+            React.createElement(Text, { testID: 'Text-102', style: [styles.screenTitle, { marginLeft: 8 }] }, 'Profile')
+          ),
+          React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-18', style: styles.logoutBtn,
+            onPress: function() { navigation.replace('Login'); },
+            componentId: 'btn-logout'
+          },
+            React.createElement(Text, { testID: 'Text-103', style: { color: '#EF4444', fontSize: 12, fontWeight: 'bold' } }, 'Switch Role')
+          )
+        )
+      ),
+      React.createElement(ScrollView, { testID: 'ScrollView-5', style: { flex: 1 },
+        contentContainerStyle: { paddingBottom: scrollBottomPadding }
+      },
+        React.createElement(View, { testID: 'View-134', style: { padding: 16 } },
+          React.createElement(View, { testID: 'View-135', style: styles.profileCard, componentId: 'profile-card' },
+            React.createElement(View, { testID: 'View-136', style: styles.avatarWrap },
+              React.createElement(MaterialIcons, { testID: 'MaterialIcons-43', name: userRole === 'operator' ? 'manage-accounts' : 'directions-car', size: 36, color: userRole === 'operator' ? primaryColor : accentColor })
+            ),
+            React.createElement(View, { testID: 'View-137', style: { marginLeft: 16 } },
+              React.createElement(Text, { testID: 'Text-104', style: { color: textPrimary, fontSize: 18, fontWeight: 'bold' } }, userRole === 'operator' ? 'City Operator' : 'GridFlow Commuter'),
+              React.createElement(Text, { testID: 'Text-105', style: { color: textSecondary, fontSize: 13, marginTop: 2 } }, userRole === 'operator' ? 'Full analytics access' : 'Eco navigation & rewards'),
+              React.createElement(View, { testID: 'View-138', style: [styles.roleBadge, { marginTop: 6, backgroundColor: userRole === 'operator' ? primaryColor + '22' : accentColor + '22', borderColor: userRole === 'operator' ? primaryColor : accentColor }] },
+                React.createElement(Text, { testID: 'Text-106', style: { color: userRole === 'operator' ? primaryColor : accentColor, fontSize: 10, fontWeight: 'bold' } }, userRole === 'operator' ? 'OPERATOR MODE' : 'COMMUTER MODE')
+              )
+            )
+          ),
+          React.createElement(View, { testID: 'View-139', style: { flexDirection: 'row', marginBottom: 16 } },
+            React.createElement(View, { testID: 'View-140', style: [styles.statCard, { borderColor: primaryColor }] },
+              React.createElement(Text, { testID: 'Text-107', style: [styles.statVal, { color: primaryColor }] }, routes.length.toString()),
+              React.createElement(Text, { testID: 'Text-108', style: styles.statLbl }, 'Routes Saved')
+            ),
+            React.createElement(View, { testID: 'View-141', style: [styles.statCard, { borderColor: accentColor }] },
+              React.createElement(Text, { testID: 'Text-109', style: [styles.statVal, { color: accentColor }] }, CONGESTION_ZONES.length.toString()),
+              React.createElement(Text, { testID: 'Text-110', style: styles.statLbl }, 'Zones Monitored')
+            ),
+            React.createElement(View, { testID: 'View-142', style: [styles.statCard, { borderColor: neonOrange }] },
+              React.createElement(Text, { testID: 'Text-111', style: [styles.statVal, { color: neonOrange }] }, '5'),
+              React.createElement(Text, { testID: 'Text-112', style: styles.statLbl }, 'Day Streak')
+            )
+          ),
+          React.createElement(Text, { testID: 'Text-113', style: styles.sectionLabel }, 'PREFERENCES'),
+          SETTINGS_ITEMS.map(function(item, i) {
+            return React.createElement(View, { testID: 'View-143', key: String(i), style: styles.settingsRow },
+              React.createElement(View, { testID: 'View-144', style: [styles.settingsIcon, { backgroundColor: primaryColor + '22' }] },
+                React.createElement(MaterialIcons, { testID: 'MaterialIcons-44', name: item.icon, size: 20, color: primaryColor })
+              ),
+              React.createElement(View, { testID: 'View-145', style: { flex: 1, marginLeft: 12 } },
+                React.createElement(Text, { testID: 'Text-114', style: { color: textPrimary, fontSize: 14 } }, item.label),
+                React.createElement(Text, { testID: 'Text-115', style: { color: textSecondary, fontSize: 11 } }, item.desc)
+              ),
+              React.createElement(MaterialIcons, { testID: 'MaterialIcons-45', name: 'chevron-right', size: 20, color: textSecondary })
+            );
+          }),
+          React.createElement(Text, { testID: 'Text-116', style: [styles.sectionLabel, { marginTop: 16 }] }, 'ABOUT'),
+          React.createElement(View, { testID: 'View-146', style: [styles.aboutCard] },
+            React.createElement(MaterialIcons, { testID: 'MaterialIcons-46', name: 'grid-on', size: 28, color: primaryColor }),
+            React.createElement(Text, { testID: 'Text-117', style: { color: textPrimary, fontSize: 16, fontWeight: 'bold', marginLeft: 10 } }, 'GridFlow AI'),
+            React.createElement(Text, { testID: 'Text-118', style: { color: textSecondary, fontSize: 12, marginLeft: 'auto' } }, 'v2.4.1')
+          )
+        )
+      )
+    );
+  };
+  // @end:ProfileScreen
+
+  // @section:TabNavigator @depends:[MapScreen,DashboardScreen,RewardsScreen,ProfileScreen,navigation-setup]
+  var TabNavigator = function() {
+    var insets = useSafeAreaInsets();
+    var themeCtx = useTheme();
+    var theme = themeCtx.theme;
+    return React.createElement(View, { testID: 'View-147', style: { flex: 1, width: '100%', height: '100%', overflow: 'hidden' } },
+      React.createElement(Tab.Navigator, { testID: 'Navigator-1', screenOptions: {
+          headerShown: false,
+          tabBarStyle: {
+            position: 'absolute',
+            bottom: 0,
+            height: Platform.OS === 'web' ? TAB_MENU_HEIGHT : TAB_MENU_HEIGHT + insets.bottom,
+            borderTopWidth: 0,
+            backgroundColor: cardColor,
+            borderTopColor: '#1E3A5F',
+          },
+          tabBarItemStyle: { padding: 0 },
+          tabBarActiveTintColor: primaryColor,
+          tabBarInactiveTintColor: textSecondary,
+          tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
+        }
+      },
+        React.createElement(Tab.Screen, { testID: 'Screen-1', name: 'Map',
+          component: MapScreen,
+          options: {
+            tabBarLabel: 'Live Map',
+            tabBarIcon: function(p) { return React.createElement(MaterialIcons, { testID: 'MaterialIcons-47', name: 'map', size: 22, color: p.color }); }
+          }
+        }),
+        React.createElement(Tab.Screen, { testID: 'Screen-2', name: 'Dashboard',
+          component: DashboardScreen,
+          options: {
+            tabBarLabel: 'Forecast',
+            tabBarIcon: function(p) { return React.createElement(MaterialIcons, { testID: 'MaterialIcons-48', name: 'insights', size: 22, color: p.color }); }
+          }
+        }),
+        React.createElement(Tab.Screen, { testID: 'Screen-3', name: 'Rewards',
+          component: RewardsScreen,
+          options: {
+            tabBarLabel: 'Rewards',
+            tabBarIcon: function(p) { return React.createElement(MaterialIcons, { testID: 'MaterialIcons-49', name: 'stars', size: 22, color: p.color }); }
+          }
+        }),
+        React.createElement(Tab.Screen, { testID: 'Screen-4', name: 'Profile',
+          component: ProfileScreen,
+          options: {
+            tabBarLabel: 'Profile',
+            tabBarIcon: function(p) { return React.createElement(MaterialIcons, { testID: 'MaterialIcons-50', name: 'person', size: 22, color: p.color }); }
+          }
+        })
+      )
+    );
+  };
+  // @end:TabNavigator
+
+  // @section:MainNavigator @depends:[TabNavigator,CongestionDetailScreen,LoginScreen,navigation-setup]
+  var MainNavigator = function() {
+    return React.createElement(Stack.Navigator, { testID: 'Navigator-2', screenOptions: { headerShown: false }, initialRouteName: 'MainApp' },
+      React.createElement(Stack.Screen, { testID: 'Screen-5', name: 'MainApp', component: TabNavigator }),
+      React.createElement(Stack.Screen, { testID: 'Screen-6', name: 'CongestionDetail', component: CongestionDetailScreen, initialParams: { zoneId: null } })
+    );
+  };
+  var RootStack = function() {
+    return React.createElement(Stack.Navigator, { testID: 'Navigator-3', screenOptions: { headerShown: false }, initialRouteName: 'Login' },
+      React.createElement(Stack.Screen, { testID: 'Screen-7', name: 'Login', component: LoginScreen }),
+      React.createElement(Stack.Screen, { testID: 'Screen-8', name: 'MainApp', component: MainNavigator })
+    );
+  };
+  // @end:MainNavigator
+
+  // @section:styles @depends:[theme]
+  const styles = StyleSheet.create({
+    loginLogoWrap: { width: 90, height: 90, borderRadius: 24, backgroundColor: primaryColor + '22', borderWidth: 2, borderColor: primaryColor, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
+    loginTitle: { fontSize: 34, fontWeight: 'bold', color: textPrimary, letterSpacing: 1 },
+    loginSubtitle: { fontSize: 14, color: textSecondary, marginTop: 4, marginBottom: 20 },
+    loginDivider: { width: 60, height: 2, backgroundColor: primaryColor, borderRadius: 1, marginBottom: 24 },
+    loginChooseLabel: { color: textSecondary, fontSize: 11, fontWeight: 'bold', letterSpacing: 2, marginBottom: 14 },
+    loginRoleCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: cardColorAlt, borderWidth: 1.5, borderRadius: 16, padding: 16, marginBottom: 12, width: '100%' },
+    loginRoleIcon: { width: 52, height: 52, borderRadius: 14, backgroundColor: accentColor + '22', justifyContent: 'center', alignItems: 'center' },
+    loginRoleTitle: { color: textPrimary, fontSize: 17, fontWeight: 'bold', marginBottom: 3 },
+    loginRoleDesc: { color: textSecondary, fontSize: 12, lineHeight: 17 },
+    mapSearchBar: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: cardColor + 'EE', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#1E3A5F' },
+    aqiChip: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, marginLeft: 8 },
+    pointsBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: cardColor + 'EE', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: accentColor + '44' },
+    twinToggle: { flexDirection: 'row', alignItems: 'center', backgroundColor: cardColor + 'EE', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: '#1E3A5F' },
+    customMarker: { padding: 5, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', minWidth: 40 },
+    markerDot: { width: 8, height: 8, borderRadius: 4 },
+    tlMarker: { width: 32, height: 32, borderRadius: 8, borderWidth: 1.5, justifyContent: 'center', alignItems: 'center' },
+    zonePopup: { backgroundColor: cardColor, borderRadius: 16, padding: 14, borderWidth: 1.5 },
+    zoneDot: { width: 10, height: 10, borderRadius: 5, marginRight: 8 },
+    zonePopupName: { color: textPrimary, fontSize: 15, fontWeight: 'bold' },
+    zoneMetric: { alignItems: 'center', flex: 1 },
+    zoneMetricVal: { fontSize: 18, fontWeight: 'bold' },
+    zoneMetricLbl: { color: textSecondary, fontSize: 11, marginTop: 2 },
+    detailsBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#1E3A5F', marginTop: 4 },
+    detailsBtnText: { color: primaryColor, fontSize: 13, fontWeight: '600', marginRight: 4 },
+    locateMeBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: cardColor, borderWidth: 1.5, borderColor: primaryColor, justifyContent: 'center', alignItems: 'center' },
+    routeFab: { flexDirection: 'row', alignItems: 'center', backgroundColor: primaryColor, paddingHorizontal: 16, paddingVertical: 11, borderRadius: 14 },
+    routeFabText: { color: backgroundColor, fontSize: 13, fontWeight: 'bold', marginLeft: 6 },
+    legendRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: cardColor + 'DD', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+    legendDot: { width: 8, height: 8, borderRadius: 4 },
+    legendText: { color: textSecondary, fontSize: 10, marginLeft: 4 },
+    modalTitle: { color: textPrimary, fontSize: 18, fontWeight: 'bold' },
+    routeInputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: cardColorAlt, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#1E3A5F' },
+    routeTextInput: { flex: 1, color: textPrimary, fontSize: 14, marginLeft: 8 },
+    calcBtn: { backgroundColor: primaryColor, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', marginTop: 12 },
+    calcBtnText: { color: backgroundColor, fontSize: 14, fontWeight: 'bold', marginLeft: 6 },
+    routeCard: { backgroundColor: cardColorAlt, borderRadius: 12, padding: 14, borderWidth: 1.5, marginBottom: 10 },
+    routeTagBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, borderWidth: 1, marginRight: 8 },
+    routeCardTitle: { fontSize: 15, fontWeight: 'bold' },
+    routeCardDesc: { color: textSecondary, fontSize: 12, marginBottom: 8 },
+    routeMetaRow: { flexDirection: 'row', marginTop: 4 },
+    routeMetaItem: { flexDirection: 'row', alignItems: 'center', marginRight: 14 },
+    routeMetaText: { color: textSecondary, fontSize: 12, marginLeft: 4 },
+    segmentChip: { backgroundColor: '#1E3A5F', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, marginRight: 5, marginTop: 4 },
+    segmentChipText: { color: textSecondary, fontSize: 10 },
+    detailHeaderTitle: { color: textPrimary, fontSize: 17, fontWeight: 'bold' },
+    detailHeroCard: { backgroundColor: cardColor, borderRadius: 16, padding: 20, borderWidth: 1.5, marginBottom: 14 },
+    heroLevel: { fontSize: 52, fontWeight: 'bold', color: textPrimary, textAlign: 'center', lineHeight: 58 },
+    densityBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
+    metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, marginBottom: 12 },
+    metricCard: { width: '46%', margin: '2%', backgroundColor: cardColor, borderRadius: 12, padding: 14, borderWidth: 1.5, alignItems: 'center' },
+    metricCardVal: { fontSize: 20, fontWeight: 'bold', marginTop: 6 },
+    metricCardLbl: { color: textSecondary, fontSize: 11, marginTop: 4, textAlign: 'center' },
+    infoCard: { backgroundColor: cardColor, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#1E3A5F' },
+    infoCardTitle: { color: textPrimary, fontSize: 15, fontWeight: 'bold' },
+    screenTitle: { color: textPrimary, fontSize: 18, fontWeight: 'bold' },
+    sectionCard: { backgroundColor: cardColor, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#1E3A5F' },
+    cardTitle: { color: textPrimary, fontSize: 15, fontWeight: 'bold' },
+    roleBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
+    dashTab: { flex: 1, alignItems: 'center', paddingVertical: 6, borderBottomWidth: 2, borderBottomColor: 'transparent', marginHorizontal: 2 },
+    hotspotRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#1E3A5F' },
+    hotspotDot: { width: 12, height: 12, borderRadius: 6, marginRight: 10 },
+    levelChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+    zoneListCard: { backgroundColor: cardColor, borderRadius: 12, padding: 12, borderWidth: 1.5, marginBottom: 8 },
+    zoneListName: { color: textPrimary, fontSize: 14, fontWeight: '600', flex: 1 },
+    operatorMetricCard: { width: '46%', margin: '2%', backgroundColor: cardColorAlt, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#1E3A5F' },
+    rewardHeroCard: { backgroundColor: cardColor, borderRadius: 18, padding: 20, borderWidth: 2, marginBottom: 14 },
+    tierIconWrap: { width: 72, height: 72, borderRadius: 20, justifyContent: 'center', alignItems: 'center', borderWidth: 2, marginBottom: 10 },
+    tierName: { fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
+    totalPoints: { fontSize: 44, fontWeight: 'bold', color: textPrimary },
+    tierProgressDot: { paddingVertical: 6, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', height: 28 },
+    sectionLabel: { color: textSecondary, fontSize: 11, fontWeight: 'bold', letterSpacing: 1.5, marginBottom: 10, marginTop: 4 },
+    redeemCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: cardColor, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#1E3A5F', marginBottom: 8 },
+    redeemIcon: { width: 46, height: 46, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+    redeemBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
+    tripRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#1E3A5F' },
+    profileCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: cardColor, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#1E3A5F', marginBottom: 14 },
+    avatarWrap: { width: 64, height: 64, borderRadius: 18, backgroundColor: primaryColor + '22', justifyContent: 'center', alignItems: 'center' },
+    statCard: { flex: 1, backgroundColor: cardColor, borderRadius: 12, padding: 12, borderWidth: 1.5, alignItems: 'center', marginHorizontal: 4 },
+    statVal: { fontSize: 22, fontWeight: 'bold' },
+    statLbl: { color: textSecondary, fontSize: 10, marginTop: 4, textAlign: 'center' },
+    settingsRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: cardColor, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#1E3A5F', marginBottom: 8 },
+    settingsIcon: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+    aboutCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: cardColor, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#1E3A5F' },
+    logoutBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#EF4444' + '66' },
+  });
+  // @end:styles
+
+  // @section:return @depends:[ThemeProvider,RootStack]
+  return React.createElement(ThemeProvider, { testID: 'ThemeProvider-1' },
+    React.createElement(View, { testID: 'View-148', style: { flex: 1, width: '100%', height: '100%', backgroundColor: backgroundColor } },
+      React.createElement(StatusBar, { testID: 'StatusBar-2', barStyle: 'light-content', backgroundColor: backgroundColor }),
+      React.createElement(RootStack)
+    )
+  );
+  // @end:return
+};
+return ComponentFunction;
